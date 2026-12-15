@@ -35,8 +35,9 @@ class CompoundFileHeader:
             raise InvalidCompoundFile(
                 "input does not have the CFB/OLE compound-file signature"
             )
-        if any(view[8:24]):
-            raise InvalidCompoundFile("CFB header CLSID must be zero")
+        # The header CLSID (offset 8, 16 bytes) is reserved and unused per
+        # MS-CFB. Writers such as Apache POI emit a non-zero value there, and
+        # Word accepts those files, so ignore it instead of rejecting the input.
 
         minor, major, byte_order, sector_shift, mini_shift = struct.unpack_from(
             "<HHHHH", view, 24

@@ -259,33 +259,37 @@ class SprmTests(unittest.TestCase):
         tdef_operand = struct.pack("<H", len(remainder) + 1) + remainder
         nil_shading = b"\x00" * 10
         percentage_width = struct.pack("<BBBBH", 5, 0, 2, 2, 361)
-        grpprl = b"".join(
-            (
-                struct.pack("<H", 0xD608) + tdef_operand,
-                struct.pack("<HB", 0xD612, 20) + nil_shading * 2,
-                struct.pack("<H", 0xD635) + percentage_width,
-                struct.pack("<H", 0xD5FF) + b"\x04\x01\x00\x05\x00",
+        # The trailing 16-bit cell count varies between WPS documents.
+        for cell_count in (5, 7, 10, 11, 12):
+            grpprl = b"".join(
+                (
+                    struct.pack("<H", 0xD608) + tdef_operand,
+                    struct.pack("<HB", 0xD612, 20) + nil_shading * 2,
+                    struct.pack("<H", 0xD635) + percentage_width,
+                    struct.pack("<H", 0xD5FF)
+                    + b"\x04\x01\x00"
+                    + struct.pack("<H", cell_count),
+                )
             )
-        )
 
-        properties, unsupported = apply_paragraph_modifiers(
-            parse_grpprl(grpprl, label="wps-table.grpprl"),
-            style_id=0,
-        )
-
-        self.assertFalse(unsupported)
-        assert properties.table_row is not None
-        self.assertEqual(
-            properties.table_row.cell_boundaries_twips,
-            (-108, 506, 2262),
-        )
-        self.assertEqual(properties.table_row.cell_width_overrides, ())
-        self.assertTrue(
-            all(
-                definition.text_direction is None
-                for definition in properties.table_row.cell_definitions
+            properties, unsupported = apply_paragraph_modifiers(
+                parse_grpprl(grpprl, label="wps-table.grpprl"),
+                style_id=0,
             )
-        )
+
+            self.assertFalse(unsupported)
+            assert properties.table_row is not None
+            self.assertEqual(
+                properties.table_row.cell_boundaries_twips,
+                (-108, 506, 2262),
+            )
+            self.assertEqual(properties.table_row.cell_width_overrides, ())
+            self.assertTrue(
+                all(
+                    definition.text_direction is None
+                    for definition in properties.table_row.cell_definitions
+                )
+            )
 
     def test_paragraph_outline_and_borders_are_parsed(self) -> None:
         modern_border = bytes((8, 0, 0, 0, 0xFF, 4, 1, 0, 0))

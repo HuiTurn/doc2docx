@@ -2347,9 +2347,16 @@ def apply_paragraph_modifiers(
                         ),
                     ),
                 )
-        elif opcode == 0xD5FF and operand == b"\x04\x01\x00\x05\x00":
+        elif (
+            opcode == 0xD5FF
+            and len(operand) == 5
+            and operand[:3] == b"\x04\x01\x00"
+            and operand[4] == 0
+        ):
             # WPS Writer emits this private, redundant table compatibility
-            # marker on otherwise fully described rows.
+            # marker on otherwise fully described rows. The trailing 16-bit
+            # value varies between documents (0x0005, 0x0007, 0x000A, ...),
+            # so match the whole pattern instead of one fixed operand.
             continue
         elif opcode in (0xD61A, 0xD61B, 0xD61C, 0xD61D):
             row = properties.table_row or TableRowProperties()

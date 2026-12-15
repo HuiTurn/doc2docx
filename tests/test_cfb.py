@@ -158,6 +158,14 @@ class CompoundFileTests(unittest.TestCase):
 
         self.assertEqual(len(compound.open_stream("WordDocument")), 4096)
 
+    def test_accepts_nonzero_header_clsid(self) -> None:
+        # Apache POI (e.g. documents authored on Kylin) writes a non-zero
+        # reserved header CLSID; the field is unused and must not block reads.
+        data = bytearray(build_word_cfb())
+        data[8:24] = bytes(range(1, 17))
+        compound = CompoundFile(data)
+        self.assertEqual(len(compound.open_stream("WordDocument")), 4096)
+
     def test_reads_stream_from_mini_fat(self) -> None:
         payload = b"hello mini"
         compound = CompoundFile(build_mini_stream_cfb(payload))
