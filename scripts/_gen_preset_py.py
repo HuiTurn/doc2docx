@@ -13,7 +13,14 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-presets = json.loads((ROOT / "evidence" / "presets.json").read_text(encoding="utf-8"))
+# The evidence snapshot is gitignored; when absent, every definition is
+# preserved from the committed module instead.
+evidence_path = ROOT / "evidence" / "presets.json"
+presets = (
+    json.loads(evidence_path.read_text(encoding="utf-8"))
+    if evidence_path.exists()
+    else {}
+)
 out = ROOT / "src" / "doc2docx" / "ooxml" / "_vml_preset_formulas.py"
 
 TARGETS = {
@@ -113,7 +120,7 @@ existing_attrs: dict[int, dict[str, str]] = {}
 existing_handles: dict[int, list[dict[str, str]]] = {}
 if out.exists():
     namespace: dict[str, object] = {}
-    exec(out.read_text(encoding="utf-8"), namespace)
+    exec(compile(out.read_text(encoding="utf-8"), str(out), "exec"), namespace)
     raw_paths = namespace.get("VML_PRESET_FORMULA_PATHS") or {}
     if isinstance(raw_paths, dict):
         existing_paths = {int(k): str(v) for k, v in raw_paths.items()}
@@ -149,19 +156,60 @@ for spt in sorted(TARGETS):
     paths[spt] = existing_paths[spt]
     formulas[spt] = existing_formulas[spt]
 
+def _emit_dict(name: str, annotation: str, entries: dict) -> str:
+    """Emit one entry per line.
+
+    Dense single-line repr() blobs look like packed/obfuscated payloads to
+    antivirus heuristics (e.g. Huorong false positives reported by downstream
+    users), so keep the generated module shaped like ordinary Python code.
+    """
+    lines = [f"{name}: {annotation} = {{"]
+    for key, value in entries.items():
+        lines.append(f"    {key!r}: {_emit_value(value, 4)},")
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def _emit_value(value: object, indent: int) -> str:
+    pad = " " * indent
+    if isinstance(value, tuple):
+        head = ", ".join(_emit_value(item, indent) for item in value[:-1])
+        last = value[-1]
+        if isinstance(last, list) and last:
+            items = "\n".join(
+                f"{pad}        {item!r}," for item in last
+            )
+            return f"({head}, [\n{items}\n{pad}    ])"
+        return repr(value)
+    if isinstance(value, list) and value:
+        items = "\n".join(f"{pad}    {item!r}," for item in value)
+        return f"[\n{items}\n{pad}]"
+    return repr(value)
+
+
 text = (
     header
-    + "VML_PRESET_FORMULA_PATHS: dict[int, str] = "
-    + repr(paths)
+    + _emit_dict(
+        "VML_PRESET_FORMULA_PATHS", "dict[int, str]", paths
+    )
     + "\n\n"
-    + "VML_PRESET_FORMULAS: dict[int, tuple[str | None, list[str]]] = "
-    + repr(formulas)
+    + _emit_dict(
+        "VML_PRESET_FORMULAS",
+        "dict[int, tuple[str | None, list[str]]]",
+        formulas,
+    )
     + "\n\n"
-    + "VML_PRESET_PATH_ATTRIBUTES: dict[int, dict[str, str]] = "
-    + repr(existing_attrs)
+    + _emit_dict(
+        "VML_PRESET_PATH_ATTRIBUTES",
+        "dict[int, dict[str, str]]",
+        existing_attrs,
+    )
     + "\n\n"
-    + "VML_PRESET_HANDLES: dict[int, list[dict[str, str]]] = "
-    + repr(existing_handles)
+    + _emit_dict(
+        "VML_PRESET_HANDLES",
+        "dict[int, list[dict[str, str]]]",
+        existing_handles,
+    )
     + "\n"
 )
 out.write_text(text, encoding="utf-8")

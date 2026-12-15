@@ -13,6 +13,10 @@ current capabilities without release-by-release notes.
   `04 01 00 <cell-count>` operand instead of one fixed value, so WPS-authored
   documents (including files re-saved through Apache POI) no longer report
   `UNSUPPORTED_PARAGRAPH_SPRMS` for every table row.
+- Reformat the generated VML preset geometry module into ordinary multi-line
+  Python literals (one preset per line) instead of four dense single-line
+  `repr()` blobs up to 21 KB long, which antivirus heuristics (e.g. Huorong)
+  can mistake for packed/obfuscated payloads. The geometry data is unchanged.
 
 ## 0.36.6 - 2026-08-09
 
