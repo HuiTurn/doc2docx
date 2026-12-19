@@ -1,16 +1,189 @@
-# doc2docx
+# msdoc2docx — pure-Python .doc to .docx converter
 
-`doc2docx` is a pure-Python converter from Microsoft Word 97–2003 binary
-`.doc` files to modern `.docx` files. The conversion engine follows the
-published Microsoft Office binary-format specifications and does not invoke
-Microsoft Word, LibreOffice, COM, Java, or another conversion executable.
+[![PyPI](https://img.shields.io/pypi/v/msdoc2docx.svg)](https://pypi.org/project/msdoc2docx/)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://pypi.org/project/msdoc2docx/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)
 
-The project is usable for a growing set of real documents, but it is not yet a
-complete implementation of every legacy Word feature. Unsupported or lossy
-content is reported explicitly instead of being silently presented as a fully
-faithful conversion.
+**`msdoc2docx` converts legacy Microsoft Word 97–2003 `.doc` files to modern
+`.docx` files in pure Python — no Microsoft Word, no LibreOffice, no Java, no
+COM, and zero third-party dependencies.**
 
-## Highlights
+```console
+pip install msdoc2docx
+doc2docx input.doc
+```
+
+Yes, a pure-Python `.doc` → `.docx` converter exists. Most existing answers
+tell you to shell out to LibreOffice (`soffice --convert-to docx`) or automate
+Microsoft Word through `pywin32`. `msdoc2docx` instead parses the Word binary
+format directly, following Microsoft's published
+[MS-DOC](https://learn.microsoft.com/openspecs/office_file_formats/ms-doc/ccd7b486-7881-484c-a137-51170af7cc22)
+specification, and writes the `.docx` package with the Python standard library
+only.
+
+That means it runs anywhere Python 3.10+ runs:
+
+- Linux servers, Docker images, and CI pipelines without installing an office suite
+- AWS Lambda, Google Cloud Functions, and other serverless platforms
+- Windows and macOS machines without Microsoft Word
+- Sandboxed environments where spawning external processes is not allowed
+
+> **Note:** the PyPI distribution is named **`msdoc2docx`**. The import name and
+> command are `doc2docx`. This project is unrelated to the older
+> [`doc2docx`](https://pypi.org/project/doc2docx/) package on PyPI, which
+> requires Microsoft Word to be installed and does not work on Linux.
+
+## Quick start
+
+### Command line
+
+```console
+pip install msdoc2docx
+
+doc2docx input.doc                         # writes input.docx beside it
+doc2docx input.doc -o output.docx
+doc2docx batch ./docs -o ./out --recursive # convert a whole folder
+```
+
+### Python
+
+```python
+from doc2docx import convert
+
+convert("input.doc", "output.docx")
+```
+
+### Read a `.doc` file with python-docx
+
+[python-docx](https://github.com/python-openxml/python-docx) cannot open the
+old binary `.doc` format. Convert first, then use python-docx as usual:
+
+```python
+from doc2docx import convert
+from docx import Document
+
+convert("legacy.doc", "legacy.docx")
+for paragraph in Document("legacy.docx").paragraphs:
+    print(paragraph.text)
+```
+
+## How it compares
+
+| Tool | Pure Python | No external software | Works on Linux / serverless | Keeps formatting | Output |
+| --- | :---: | :---: | :---: | :---: | --- |
+| **msdoc2docx** | ✅ | ✅ | ✅ | ✅ | `.docx` |
+| LibreOffice (`soffice --convert-to`) | ❌ | ❌ needs LibreOffice (~500 MB) | ⚠️ heavy | ✅ | `.docx` |
+| `pywin32` + Word COM | ❌ | ❌ needs Microsoft Word | ❌ Windows only | ✅ | `.docx` |
+| `doc2docx` (older PyPI package) | ❌ | ❌ needs Microsoft Word | ❌ Windows/macOS only | ✅ | `.docx` |
+| `antiword` / `catdoc` | ❌ | ❌ C binaries | ✅ | ❌ text only | text |
+| `textract` | ❌ | ❌ wraps antiword | ✅ | ❌ text only | text |
+| Aspose.Words | ❌ | ✅ | ✅ | ✅ | `.docx` (commercial license) |
+
+## What gets converted
+
+- Text, character and paragraph formatting, fonts, and styles
+- Numbered and bulleted lists, tables, page layout, sections, headers, and footers
+- Footnotes, endnotes, comments, bookmarks, and common fields
+- Inline and floating images (PNG, JPEG, BMP, TIFF, EMF, WMF), text boxes, and
+  many preset shapes
+- Embedded OLE objects and document metadata (title, author, dates, …)
+- Password-protected documents (XOR, RC4, RC4 CryptoAPI) when you supply the password
+
+Anything that cannot be converted faithfully is reported in a structured
+diagnostic report instead of being silently dropped. See
+[detailed feature coverage](#detailed-feature-coverage) and
+[current limitations](#current-limitations).
+
+## FAQ
+
+### Is there a pure-Python library to convert `.doc` to `.docx`?
+
+Yes — `msdoc2docx`. Install it with `pip install msdoc2docx`. It has no runtime
+dependencies outside the Python standard library and does not call Word,
+LibreOffice, or any other program.
+
+### How do I convert `.doc` to `.docx` in Python without LibreOffice?
+
+```python
+from doc2docx import convert
+convert("input.doc", "output.docx")
+```
+
+### How do I convert `.doc` to `.docx` on Linux without Microsoft Word?
+
+`pip install msdoc2docx` and run `doc2docx input.doc`. Nothing else needs to be
+installed.
+
+### Can I use it in AWS Lambda or a slim Docker image?
+
+Yes. The package is pure Python with zero dependencies, so it fits in a
+Lambda deployment package or a `python:3.x-slim` image without system packages.
+
+### Why can't python-docx open my `.doc` file?
+
+python-docx only reads the Office Open XML (`.docx`) format. Legacy `.doc` files
+use a binary format. Convert them with `msdoc2docx` first, then open the result
+with python-docx.
+
+### How is this different from the `doc2docx` package on PyPI?
+
+The older [`doc2docx`](https://pypi.org/project/doc2docx/) package drives an
+installed copy of Microsoft Word, so it only works on Windows and macOS with Word
+present. `msdoc2docx` implements the file format itself and works everywhere.
+Note that both use the import name `doc2docx`, so do not install both in the
+same environment.
+
+### Does it handle `.xls` and `.ppt` too?
+
+Use the sister projects [`msxls2xlsx`](https://github.com/HuiTurn/xls2xlsx)
+(`.xls` → `.xlsx`) and [`ppt2pptx`](https://github.com/HuiTurn/ppt2pptx)
+(`.ppt` → `.pptx`), which share the same API and CLI style.
+
+## Command-line reference
+
+Choose the output path and save a JSON report:
+
+```console
+doc2docx input.doc -o output.docx --report report.json
+```
+
+For a password-protected document, prefer a UTF-8 password file so the secret
+does not appear in the process command line:
+
+```console
+doc2docx protected.doc --password-file password.txt
+```
+
+Inspect a source file without converting it:
+
+```console
+doc2docx inspect input.doc --json
+```
+
+Convert a directory while preserving its relative layout and write one JSON
+summary for successful and failed files:
+
+```console
+doc2docx batch input-directory -o output-directory --recursive --report batch.json
+```
+
+## Python API reference
+
+```python
+from doc2docx import convert
+
+result = convert("input.doc", "output.docx", password="secret")
+print(result.report.to_dict())
+```
+
+The source document is opened read-only. The destination and JSON reports are
+written through temporary files and atomically replaced after validation or
+serialization; the converter will not overwrite the input file. Report paths
+are also checked against source and output paths, including every input and
+destination in batch mode.
+
+## Detailed feature coverage
 
 - Reads CFB/OLE Word documents with deterministic, bounded parsers.
 - Opens XOR-obfuscated, classic RC4, and RC4 CryptoAPI password-protected
@@ -53,63 +226,6 @@ faithful conversion.
   approximated source features.
 - Writes deterministic OPC packages using only the Python standard library at
   runtime.
-
-## Installation
-
-```console
-python -m pip install msdoc2docx
-```
-
-Python 3.10 or newer is required.
-
-## Command line
-
-Convert beside the input file:
-
-```console
-doc2docx input.doc
-```
-
-Choose the output path and save a JSON report:
-
-```console
-doc2docx input.doc -o output.docx --report report.json
-```
-
-For a password-protected document, prefer a UTF-8 password file so the secret
-does not appear in the process command line:
-
-```console
-doc2docx protected.doc --password-file password.txt
-```
-
-Inspect a source file without converting it:
-
-```console
-doc2docx inspect input.doc --json
-```
-
-Convert a directory while preserving its relative layout and write one JSON
-summary for successful and failed files:
-
-```console
-doc2docx batch input-directory -o output-directory --recursive --report batch.json
-```
-
-## Python API
-
-```python
-from doc2docx import convert
-
-result = convert("input.doc", "output.docx", password="secret")
-print(result.report.to_dict())
-```
-
-The source document is opened read-only. The destination and JSON reports are
-written through temporary files and atomically replaced after validation or
-serialization; the converter will not overwrite the input file. Report paths
-are also checked against source and output paths, including every input and
-destination in batch mode.
 
 ## Current limitations
 
